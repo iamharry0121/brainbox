@@ -1,0 +1,11 @@
+data/
+*.edf
+*.fif
+*.npy
+*.npz
+
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
+.env
