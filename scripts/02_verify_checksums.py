@@ -1,10 +1,7 @@
 from pathlib import Path
 import pandas as pd
 import hashlib 
-from config import RUNS
-
-BASE_DIR = Path(__file__).parent.parent
-DATA_DIR = Path(BASE_DIR, 'data', 'MNE-eegbci-data', 'files', 'eegmmidb', '1.0.0')
+from config import RUNS, EDF_DIR
 
 checksum_df = pd.read_csv(
     filepath_or_buffer="https://physionet.org/files/eegmmidb/1.0.0/SHA256SUMS.txt", 
@@ -35,7 +32,7 @@ checked = 0
 mismatches = []
 found_paths = set()
 
-for item in sorted(DATA_DIR.glob("S[0-9][0-9][0-9]/*.edf")):
+for item in sorted(EDF_DIR.glob("S[0-9][0-9][0-9]/*.edf")):
     if item.is_file():
         rel_path = f"{item.parent.name}/{item.name}"
         if rel_path not in expected_hashes:
