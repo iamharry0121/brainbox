@@ -2,19 +2,27 @@ import mne
 import pandas as pd
 from pathlib import Path
 from config import EDF_DIR, RESULTS_DIR
+import warnings
 
 
 def summarize_file(path: Path):
-    raw = mne.io.read_raw_edf(input_fname=path, preload=False, verbose=False)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        raw = mne.io.read_raw_edf(input_fname=path, preload=False, verbose=False)
+
     counts = raw.annotations.count()
     return {
         "file": path.stem,
+        "subject": path.stem[:4],
+        "run":int(path.stem[5:]),
         "sampling_rate": raw.info["sfreq"],
-        "channel_count": float(len(raw.ch_names)),
-        "duration": raw.duration,
+        "channel_count": int(len(raw.ch_names)),
+        "duration": float(raw.duration),
         "T0": counts.get("T0", 0),
         "T1": counts.get("T1", 0),
         "T2": counts.get("T2", 0),
+        "warned": len(caught) > 0
     }
 
 
