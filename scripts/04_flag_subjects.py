@@ -39,3 +39,33 @@ print('bad warned', len(bad_warned), bad_warned['subject'].unique())
 flagged_subjects = df.loc[problem_mask, 'subject'].unique()
 print(flagged_subjects)
 print('People left:',int(df['subject'].nunique())-int(len(flagged_subjects)))
+
+rows = []
+for subject in flagged_subjects:
+    subject_bad_runs = df[problem_mask & (df['subject'] == subject)]
+    failed_runs = len(subject_bad_runs)
+
+    rules = []
+    if subject in bad_rate['subject'].values:
+        rules.append('bad_rate')
+    if subject in bad_channels['subject'].values:
+        rules.append('bad_channels')
+    if subject in bad_duration['subject'].values:
+        rules.append('bad_duration')
+    if subject in bad_events['subject'].values:
+        rules.append('bad_events')
+    if subject in bad_rest['subject'].values:
+        rules.append('bad_rest')
+    if subject in bad_warned['subject'].values:
+        rules.append('bad_warned')
+
+    rows.append({
+        'subject': subject,
+        'failed_runs': failed_runs,
+        'rules': ', '.join(rules)
+    })
+
+flagged_df = pd.DataFrame(rows)
+flagged_df.to_csv(Path(RESULTS_DIR, 'flagged_subjects.csv'), index=False)
+
+print(flagged_df)
