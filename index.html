@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>brainbox: Wave filter demo</title>
+<style>
+  :root {
+    --bg: #fafaf9; --panel: #ffffff; --text: #1c1917; --muted: #6b6560; --line: #e7e5e4;
+    --raw: #2563eb; --filt: #16a34a; --shade: rgba(249, 115, 22, 0.16); --accent: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141312; --panel: #1c1a19; --text: #f5f5f4; --muted: #a8a29e; --line: #34302e;
+      --raw: #60a5fa; --filt: #4ade80; --shade: rgba(251, 146, 60, 0.18); --accent: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 28px 18px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  a { color: var(--accent); }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 22px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .ctl label { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); }
+  .ctl output { color: var(--text); font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+  .ctl select { width: 100%; padding: 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  .buttons { display: flex; gap: 8px; align-items: end; }
+  button { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
+  button:hover { border-color: var(--accent); }
+  .readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card .k { font-size: 0.8rem; color: var(--muted); }
+  .card .v { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .plot { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; padding: 8px 10px 4px; }
+  .plot h2 { font-size: 0.95rem; margin: 4px 4px 0; }
+  canvas { width: 100%; height: 210px; display: block; }
+  footer { color: var(--muted); font-size: 0.88rem; margin-top: 22px; }
+  footer p { max-width: 75ch; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Wave filter demo</h1>
+  <p class="lead">Build a signal from two sine waves plus noise, then band-pass filter it. By default a 10 Hz wave (amplitude 2) hides under a stronger 50 Hz wave (amplitude 5), and an 8 to 13 Hz filter keeps only the 10 Hz one. Move the sliders to see what changes.</p>
+
+  <section class="controls" aria-label="Signal and filter settings">
+    <div class="ctl"><label for="f1">Wave 1 frequency <output id="f1o"></output></label><input id="f1" type="range" min="1" max="60" step="0.5" value="10"></div>
+    <div class="ctl"><label for="a1">Wave 1 amplitude <output id="a1o"></output></label><input id="a1" type="range" min="0" max="8" step="0.1" value="2"></div>
+    <div class="ctl"><label for="f2">Wave 2 frequency <output id="f2o"></output></label><input id="f2" type="range" min="1" max="120" step="0.5" value="50"></div>
+    <div class="ctl"><label for="a2">Wave 2 amplitude <output id="a2o"></output></label><input id="a2" type="range" min="0" max="8" step="0.1" value="5"></div>
+    <div class="ctl"><label for="noise">Noise strength <output id="noiseo"></output></label><input id="noise" type="range" min="0" max="3" step="0.05" value="0.3"></div>
+    <div class="ctl"><label for="weak">Weakened section (0.7 s to 1.3 s) <output id="weako"></output></label><input id="weak" type="range" min="0" max="1" step="0.05" value="0.2"></div>
+    <div class="ctl"><label for="lo">Filter low cutoff <output id="loo"></output></label><input id="lo" type="range" min="0.5" max="60" step="0.5" value="8"></div>
+    <div class="ctl"><label for="hi">Filter high cutoff <output id="hio"></output></label><input id="hi" type="range" min="1" max="120" step="0.5" value="13"></div>
+    <div class="ctl"><label for="order">Filter strength (order)</label>
+      <select id="order"><option value="2">2 (gentle)</option><option value="4" selected>4</option><option value="6">6 (sharp)</option></select></div>
+    <div class="buttons"><button id="reseed" type="button">New noise</button><button id="reset" type="button">Reset</button></div>
+  </section>
+
+  <section class="readout" aria-live="polite">
+    <div class="card"><div class="k">Strongest frequency, raw</div><div class="v" id="pkRaw"></div></div>
+    <div class="card"><div class="k">Strongest frequency, filtered</div><div class="v" id="pkFilt"></div></div>
+    <div class="card"><div class="k">Power left at wave 2 frequency</div><div class="v" id="left"></div></div>
+  </section>
+
+  <div class="plot"><h2>Raw signal</h2><canvas id="c1"></canvas></div>
+  <div class="plot"><h2>After the band-pass filter</h2><canvas id="c2"></canvas></div>
+  <div class="plot"><h2>Power spectrum (log scale)</h2><canvas id="c3"></canvas></div>
+
+  <footer>
+    <p>This page is a plain JavaScript version of <code>demo/demo.py</code> from <a href="https://github.com/iamharry0121/brainbox">brainbox</a>: 250 Hz sampling, 3 seconds, a zero-phase Butterworth band-pass and a Welch power spectrum. The filter is built from a high-pass and a low-pass section run forward and backward, so its numbers are close to, but not identical to, the SciPy version in <code>practice/wave.py</code>.</p>
+    <p>The page was written with help from Claude, an AI assistant made by Anthropic.</p>
+  </footer>
+</main>
+
+<script>
+"use strict";
+const FS = 250, DURATION = 3.0, N = Math.round(FS * DURATION);
+const T = Float64Array.from({ length: N }, (_, i) => i / FS);
+const DEFAULTS = { f1: 10, a1: 2, f2: 50, a2: 5, noise: 0.3, weak: 0.2, lo: 8, hi: 13, order: 4 };
+let seed = 42;
+
+function rngFactory(s) {
+  let a = s >>> 0;
+  const uniform = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return () => {
+    const u = Math.max(uniform(), 1e-12), v = uniform();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+}
+
+function buildSignal(p) {
+  const x = new Float64Array(N);
+  const gauss = rngFactory(seed);
+  for (let i = 0; i < N; i++) {
+    x[i] = p.a1 * Math.sin(2 * Math.PI * p.f1 * T[i]) + p.a2 * Math.sin(2 * Math.PI * p.f2 * T[i]) + p.noise * gauss();
+  }
+  const s = Math.round(0.7 * FS), e = Math.round(1.3 * FS);
+  for (let i = s; i < e; i++) x[i] *= p.weak;
+  return x;
+}
+
+function biquad(type, fc, q) {
+  const w0 = 2 * Math.PI * fc / FS, c = Math.cos(w0), al = Math.sin(w0) / (2 * q);
+  let b0, b1, b2;
+  if (type === "low") { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
+  else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
+  const a0 = 1 + al;
+  return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: -2 * c / a0, a2: (1 - al) / a0 };
+}
+
+function butterSections(type, fc, order) {
+  const out = [];
+  for (let k = 1; k <= order / 2; k++) out.push(biquad(type, fc, 1 / (2 * Math.sin((2 * k - 1) * Math.PI / (2 * order)))));
+  return out;
+}
+
+function runSections(x, secs) {
+  let y = Float64Array.from(x);
+  for (const s of secs) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < y.length; i++) {
+      const xi = y[i];
+      const yi = s.b0 * xi + s.b1 * x1 + s.b2 * x2 - s.a1 * y1 - s.a2 * y2;
+      x2 = x1; x1 = xi; y2 = y1; y1 = yi; y[i] = yi;
+    }
+  }
+  return y;
+}
+
+function bandpass(x, lo, hi, order) {
+  const nyq = FS / 2;
+  hi = Math.min(hi, nyq * 0.96);
+  lo = Math.max(0.1, Math.min(lo, hi - 0.5));
+  const secs = butterSections("high", lo, order).concat(butterSections("low", hi, order));
+  const pad = 150, M = x.length + 2 * pad, ext = new Float64Array(M);
+  for (let i = 0; i < pad; i++) {
+    ext[i] = 2 * x[0] - x[pad - i];
+    ext[M - 1 - i] = 2 * x[x.length - 1] - x[x.length - 1 - (pad - i)];
+  }
+  ext.set(x, pad);
+  let y = runSections(ext, secs);
+  y.reverse();
+  y = runSections(y, secs);
+  y.reverse();
+  return y.slice(pad, pad + x.length);
+}
+
+function welch(x, nperseg) {
+  const step = nperseg >> 1, nf = (nperseg >> 1) + 1;
+  const win = Float64Array.from({ length: nperseg }, (_, n) => 0.5 - 0.5 * Math.cos(2 * Math.PI * n / nperseg));
+  const wss = win.reduce((a, w) => a + w * w, 0), scale = 1 / (FS * wss);
+  const psd = new Float64Array(nf);
+  let segs = 0;
+  for (let st = 0; st + nperseg <= x.length; st += step) {
+    let mean = 0;
+    for (let i = 0; i < nperseg; i++) mean += x[st + i];
+    mean /= nperseg;
+    for (let k = 0; k < nf; k++) {
+      let re = 0, im = 0;
+      for (let n = 0; n < nperseg; n++) {
+        const v = (x[st + n] - mean) * win[n], ang = 2 * Math.PI * k * n / nperseg;
+        re += v * Math.cos(ang); im -= v * Math.sin(ang);
+      }
+      psd[k] += (re * re + im * im) * scale * ((k === 0 || k === nperseg / 2) ? 1 : 2);
+    }
+    segs++;
+  }
+  for (let k = 0; k < nf; k++) psd[k] /= segs;
+  const freqs = Float64Array.from({ length: nf }, (_, k) => k * FS / nperseg);
+  return { freqs, psd };
+}
+
+function compute(p) {
+  const raw = buildSignal(p);
+  const filt = bandpass(raw, p.lo, p.hi, p.order);
+  const a = welch(raw, FS), b = welch(filt, FS);
+  return { raw, filt, freqs: a.freqs, psdRaw: a.psd, psdFilt: b.psd };
+}
+
+function argmax(arr) { let m = 0; for (let i = 1; i < arr.length; i++) if (arr[i] > arr[m]) m = i; return m; }
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function setupCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { g, w: r.width, h: r.height };
+}
+
+function niceTicks(lo, hi, count) {
+  const span = hi - lo, raw = span / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag, step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+function drawChart(cv, o) {
+  const { g, w, h } = setupCanvas(cv), L = 52, R = 12, Tp = 10, B = 34;
+  const pw = w - L - R, ph = h - Tp - B, muted = css("--muted"), line = css("--line");
+  g.clearRect(0, 0, w, h); g.font = "12px system-ui, sans-serif"; g.fillStyle = muted; g.strokeStyle = line;
+  const X = v => L + (v - o.x0) / (o.x1 - o.x0) * pw;
+  const Y = v => Tp + (1 - (v - o.y0) / (o.y1 - o.y0)) * ph;
+  if (o.shade) { g.fillStyle = css("--shade"); g.fillRect(X(o.shade[0]), Tp, X(o.shade[1]) - X(o.shade[0]), ph); g.fillStyle = muted; }
+  g.textAlign = "center";
+  for (const v of niceTicks(o.x0, o.x1, 6)) { g.beginPath(); g.moveTo(X(v), Tp); g.lineTo(X(v), Tp + ph); g.stroke(); g.fillText(String(v), X(v), h - 18); }
+  g.textAlign = "right";
+  for (const v of o.yTicks) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + pw, Y(v)); g.stroke(); g.fillText(o.yFmt(v), L - 6, Y(v) + 4); }
+  g.textAlign = "center"; g.fillText(o.xLabel, L + pw / 2, h - 3);
+  g.save(); g.translate(12, Tp + ph / 2); g.rotate(-Math.PI / 2); g.fillText(o.yLabel, 0, 0); g.restore();
+  g.save(); g.beginPath(); g.rect(L, Tp, pw, ph); g.clip();
+  for (const s of o.series) {
+    g.beginPath(); g.strokeStyle = s.color; g.lineWidth = s.lw || 1.4;
+    for (let i = 0; i < s.x.length; i++) { const px = X(s.x[i]), py = Y(s.y[i]); i ? g.lineTo(px, py) : g.moveTo(px, py); }
+    g.stroke();
+  }
+  g.restore();
+}
+
+function params() {
+  const v = id => parseFloat(document.getElementById(id).value);
+  return { f1: v("f1"), a1: v("a1"), f2: v("f2"), a2: v("a2"), noise: v("noise"), weak: v("weak"), lo: v("lo"), hi: v("hi"), order: parseInt(document.getElementById("order").value, 10) };
+}
+
+let last = null;
+function render() {
+  const p = params();
+  const fmt = { f1: x => x + " Hz", f2: x => x + " Hz", a1: x => x.toFixed(1), a2: x => x.toFixed(1), noise: x => x.toFixed(2), weak: x => Math.round(x * 100) + "%", lo: x => x + " Hz", hi: x => x + " Hz" };
+  for (const k of Object.keys(fmt)) document.getElementById(k + "o").textContent = fmt[k](p[k]);
+
+  const r = compute(p); last = r;
+  const iRaw = argmax(r.psdRaw), iFilt = argmax(r.psdFilt);
+  const k2 = Math.min(r.freqs.length - 1, Math.round(p.f2));
+  let band = 0, bandRaw = 0;
+  for (let k = Math.max(0, k2 - 1); k <= Math.min(r.freqs.length - 1, k2 + 1); k++) { band = Math.max(band, r.psdFilt[k]); bandRaw = Math.max(bandRaw, r.psdRaw[k]); }
+  document.getElementById("pkRaw").textContent = r.freqs[iRaw].toFixed(1) + " Hz";
+  document.getElementById("pkFilt").textContent = r.freqs[iFilt].toFixed(1) + " Hz";
+  document.getElementById("left").textContent = bandRaw > 0 ? (band / bandRaw).toExponential(1) + " of original" : "n/a";
+
+  const amp = Math.max(1, ...r.raw.map(Math.abs)) * 1.1, ampF = Math.max(1, ...r.filt.map(Math.abs)) * 1.15;
+  const ticksAmp = m => niceTicks(-m, m, 4);
+  drawChart(document.getElementById("c1"), { x0: 0, x1: DURATION, y0: -amp, y1: amp, yTicks: ticksAmp(amp), yFmt: v => String(v), xLabel: "Time (s)", yLabel: "Amplitude", shade: [0.7, 1.3], series: [{ x: T, y: r.raw, color: css("--raw") }] });
+  drawChart(document.getElementById("c2"), { x0: 0, x1: DURATION, y0: -ampF, y1: ampF, yTicks: ticksAmp(ampF), yFmt: v => String(v), xLabel: "Time (s)", yLabel: "Amplitude", shade: [0.7, 1.3], series: [{ x: T, y: r.filt, color: css("--filt"), lw: 1.8 }] });
+
+  const floor = 1e-12, ymax = Math.max(...r.psdRaw) * 3, lg = v => Math.log10(Math.max(v, floor));
+  const dec = []; for (let e = Math.ceil(Math.log10(floor)); e <= Math.floor(Math.log10(ymax)); e += 2) dec.push(e);
+  drawChart(document.getElementById("c3"), { x0: 0, x1: FS / 2, y0: Math.log10(floor), y1: Math.log10(ymax), yTicks: dec, yFmt: v => "1e" + v, xLabel: "Frequency (Hz)", yLabel: "Power",
+    series: [{ x: r.freqs, y: Array.from(r.psdRaw, lg), color: css("--raw") }, { x: r.freqs, y: Array.from(r.psdFilt, lg), color: css("--filt"), lw: 1.8 }] });
+}
+
+for (const el of document.querySelectorAll(".controls input, .controls select")) el.addEventListener("input", render);
+document.getElementById("reseed").addEventListener("click", () => { seed = (seed * 1664525 + 1013904223) >>> 0; render(); });
+document.getElementById("reset").addEventListener("click", () => {
+  for (const [k, v] of Object.entries(DEFAULTS)) document.getElementById(k).value = v;
+  seed = 42; render();
+});
+window.addEventListener("resize", render);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+window.__demo = { compute, params, DEFAULTS, argmax, FS };
+render();
+</script>
+</body>
+</html>
