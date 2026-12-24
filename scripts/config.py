@@ -2,10 +2,14 @@ from pathlib import Path
 
 #settings
 SUBJECTS = list(range(1,110))
-RUNS = [3,4,7,8,11,12]
+REAL_MOVEMENT_RUNS = [3,7,11]
+IMAGINED_MOVEMENT_RUNS = [4,8,12]
+RUNS = sorted(REAL_MOVEMENT_RUNS + IMAGINED_MOVEMENT_RUNS)
 SEED = 2077
 VALIDATION_SIZE = 10
 N_TEST_GROUPS = 5
+FREQUENCY_BAND = (8,30)
+END_TIME = 4.0
 
 #directories
 BASE_DIR = Path(__file__).parent.parent
