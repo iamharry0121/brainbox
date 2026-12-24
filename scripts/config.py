@@ -4,6 +4,8 @@ from pathlib import Path
 SUBJECTS = list(range(1,110))
 RUNS = [3,4,7,8,11,12]
 SEED = 2077
+VALIDATION_SIZE = 10
+N_TEST_GROUPS = 5
 
 #directories
 BASE_DIR = Path(__file__).parent.parent
