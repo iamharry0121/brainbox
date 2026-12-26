@@ -1,4 +1,4 @@
-from config import BASE_DIR, FLAGGED_CSV, SUBJECTS, SEED, VALIDATION_SIZE, N_TEST_GROUPS
+from config import SPLITS_PATH, FLAGGED_CSV, SUBJECTS, SEED, VALIDATION_SIZE, N_TEST_GROUPS
 import csv
 import random
 from pathlib import Path
@@ -104,9 +104,8 @@ splits_data = {
     "test_groups": test_groups,
 }
 
-splits_path = Path(BASE_DIR, 'splits.json')
 
-with open(splits_path, mode='w', encoding='utf-8') as file:
+with open(SPLITS_PATH, mode='w', encoding='utf-8') as file:
     json.dump(splits_data, file, indent=2)
 
-print(f"Saved splits to {splits_path}")
+print(f"Saved splits to {SPLITS_PATH}")
