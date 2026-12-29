@@ -20,10 +20,31 @@ def load_person(subject: int, type_of_run: str, start_offset: float = 0.0):
     else:
         raise ValueError('Please enter either "real" or "imagined".')
 
+# this function takes in ppls trials and evens out any extreme variance, does not use labels
+def align(trials: np.ndarray):
+    
+    n, channel_count, T = trials.shape
+    total = np.zeros((channel_count, channel_count))
+
+    for trial in trials:
+        total += (trial @ trial.T)/T
+
+    R = total/n
+    w, V = np.linalg.eigh(R)
+
+    if w.min() <= 0:
+        raise ValueError("R is not positive definite.")
+
+    R_inv_sqrt = V @ np.diag(w ** -0.5) @ V.T
+
+    aligned = np.empty_like(trials)
+
+    for i in range(n):
+        aligned[i] = R_inv_sqrt @ trials[i]
+
+    return aligned
 
 if __name__ == "__main__":
-    trials_0, labels_0 = load_person(14, 'real')
-    print("Offset 0's trials:", trials_0.shape, "labels:", labels_0.shape)
-
-    trials_1, labels_1 = load_person(14, 'real', start_offset=0.5)
-    print("Offset 0.5's trials:", trials_1.shape, "labels:", labels_1.shape)
+    t,l = load_person(14, 'real')
+    aligned = align(t)
+    print(aligned.shape)
